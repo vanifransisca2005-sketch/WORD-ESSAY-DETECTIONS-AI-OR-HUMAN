@@ -8,6 +8,7 @@ Menampilkan hasil prediksi dari dua model Hierarchical BERT + LSTM:
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -67,6 +68,9 @@ def prediction_badge(prediction: str):
 def render_prediction_result(result: dict, bundle) -> None:
     prediction = result.get("prediction", "Uncertain")
     prediction_badge(prediction)
+
+    if "compute_seconds" in result:
+        st.metric("Waktu komputasi", f"{result['compute_seconds']:.2f} detik")
 
     if prediction == "Insufficient Text":
         st.caption(result.get("reason", ""))
@@ -204,14 +208,20 @@ def render_prediction_tab(bundles) -> None:
 
     with st.spinner("Menjalankan kedua model..."):
         results = []
+        total_start = time.perf_counter()
         for bundle in bundles:
+            model_start = time.perf_counter()
             try:
-                results.append((bundle, predict_document(bundle, text)))
+                result = predict_document(bundle, text)
+                result["compute_seconds"] = time.perf_counter() - model_start
+                results.append((bundle, result))
             except Exception as exc:  # noqa: BLE001
                 st.error(f"{bundle.display_name} gagal memprediksi: {exc}")
+        total_seconds = time.perf_counter() - total_start
 
     st.divider()
     st.subheader("Hasil Prediksi")
+    st.metric("Total waktu komputasi", f"{total_seconds:.2f} detik")
 
     columns = st.columns(len(results)) if results else []
     for column, (bundle, result) in zip(columns, results):
